@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bài Kiểm Tra Trắc Nghiệm</title>
+<style>
+  body { font-family: Arial, sans-serif; background: #f0f2f5; margin: 0; padding: 15px; display: flex; justify-content: center; }
+  .box { background: #fff; max-width: 650px; width: 100%; padding: 25px; border-radius: 12px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+  .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #eee; padding-bottom: 12px; margin-bottom: 20px; }
+  .timer { background: #fff3cd; color: #856404; padding: 6px 14px; border-radius: 20px; font-weight: bold; }
+  .timer.ready { background: #d4edda; color: #155724; }
+  .timer.paused { background: #f8d7da; color: #721c24; }
+  .question { font-size: 19px; font-weight: bold; margin-bottom: 20px; line-height: 1.5; }
+  .opt-btn { display: block; width: 100%; text-align: left; padding: 14px; margin-bottom: 10px; font-size: 16px; border: 2px solid #ddd; border-radius: 8px; background: #fff; cursor: pointer; }
+  .opt-btn:hover:not(:disabled) { border-color: #007bff; background: #f0f8ff; }
+  .opt-btn:disabled { background: #f8f9fa; color: #aaa; cursor: not-allowed; }
+  .warning { display: none; background: #f8d7da; color: #721c24; padding: 10px; border-radius: 6px; margin-bottom: 15px; text-align: center; font-weight: bold; }
+  input[type="text"] { width: 100%; padding: 12px; font-size: 16px; border: 2px solid #ccc; border-radius: 8px; box-sizing: border-box; margin: 10px 0 20px; }
+  .btn { background: #007bff; color: #fff; border: none; padding: 12px 24px; font-size: 16px; border-radius: 8px; cursor: pointer; margin-top: 10px; }
+  .btn-green { background: #28a745; }
+  .review-item { border-bottom: 1px solid #eee; padding: 12px 0; text-align: left; }
+  .correct-ans { color: #28a745; font-weight: bold; }
+  .wrong-ans { color: #dc3545; font-weight: bold; }
+</style>
+</head>
+<body>
+
+<div class="box">
+  <!-- MÀN HÌNH 1: NHẬP TÊN HỌC SINH -->
+  <div id="screen-start">
+    <h2>Bài Thi Trắc Nghiệm Online</h2>
+    <p>Quy định: Mỗi câu hỏi cần đọc đề <b>60 giây</b> mới mở khóa đáp án. Thoát màn hình đồng hồ sẽ tạm dừng.</p>
+    <label><b>Nhập Họ và Tên học sinh (hoặc Lớp):</b></label>
+    <input type="text" id="student-name" placeholder="Ví dụ: Nguyễn Văn An - Lớp 10A1">
+    <button class="btn" onclick="batDauLamBai()">Bắt đầu làm bài</button>
+  </div>
+
+  <!-- MÀN HÌNH 2: LÀM BÀI THI -->
+  <div id="screen-quiz" style="display: none;">
+    <div id="warning-box" class="warning">⚠️ Bạn đã thoát màn hình! Đồng hồ tạm dừng.</div>
+    <div class="header">
+      <span id="progress">Câu 1 / 40</span>
+      <span id="timer" class="timer">Đợi: 10s</span>
+    </div>
+    <div id="q-text" class="question"></div>
+    <div id="options-box"></div>
+  </div>
+
+  <!-- MÀN HÌNH 3: KẾT QUẢ & XEM LẠI ĐÁP ÁN -->
+  <div id="screen-result" style="display: none;">
+    <h2 style="color: #28a745;">Hoàn Thành Bài Thi!</h2>
+    <p id="result-summary" style="font-size: 18px;"></p>
+    <button class="btn btn-green" onclick="taiFileDiem()">📥 Tải kết quả bài làm (Excel/CSV)</button>
+    <hr style="margin: 20px 0;">
+    <h3>Chi tiết bài làm & Đáp án đúng:</h3>
+    <div id="review-list"></div>
+  </div>
+</div>
+
+<script>
+// =========================================================================
+// 🟨 KHU VỰC GIÁO VIÊN NHẬP ĐỀ THI (CHỈ SỬA NỘI DUNG TRONG PHẦN NÀY) 🟨
+// =========================================================================
+
+// 1. Cài đặt thời gian chờ (tính bằng giây, mặc định 60 giây)
+const THOI_GIAN_CHO = 60; 
+
+// 2. Nhập danh sách câu hỏi (Quy ước dapAnDung: 0 là A, 1 là B, 2 là C, 3 là D)
+const DANH_SACH_CAU_HOI = [
+  {
+    cauHoi: "Câu 1: Thủ đô của Việt Nam là thành phố nào?",
+    dapAn: [
+      "A. TP. Hồ Chí Minh",
+      "B. Hà Nội",
+      "C. Đà Nẵng",
+      "D. Cần Thơ"
+    ],
+    dapAnDung: 1 // Đáp án B đúng nên điền số 1
+  },
+  {
+    cauHoi: "Câu 2: Kết quả của phép tính 12 x 5 là bao nhiêu?",
+    dapAn: [
+      "A. 50",
+      "B. 55",
+      "C. 60",
+      "D. 65"
+    ],
+    dapAnDung: 2 // Đáp án C đúng nên điền số 2
+  }
+  // ---> Muốn thêm câu 3, câu 4... bạn copy khối { cauHoi: ..., dapAn: [...], dapAnDung: ... }, dán xuống dưới đây!
+];
+
+// =========================================================================
+// ⛔ KẾT THÚC KHU VỰC NHẬP ĐỀ - KHÔNG SỬA CODE PHÍA DƯỚI NÀY ⛔
+// =========================================================================
+
+// Tự động tạo thêm câu mẫu nếu chưa nhập đủ 40 câu để thầy/cô chạy thử
+while (DANH_SACH_CAU_HOI.length < 40) {
+  let soCau = DANH_SACH_CAU_HOI.length + 1;
+  DANH_SACH_CAU_HOI.push({
+    cauHoi: `Câu ${soCau}: (Câu mẫu) Nội dung câu hỏi số ${soCau}?`,
+    dapAn: [`A. Lựa chọn A`, `B. Lựa chọn B`, `C. Lựa chọn C`, `D. Lựa chọn D`],
+    dapAnDung: 0
+  });
+}
+
+let cauHienTai = 0, diemSo = 0, giayConLai = THOI_GIAN_CHO, boDem = null, tamDung = false;
+let tenHocSinh = "", lichSuLamBai = [];
+
+function batDauLamBai() {
+  tenHocSinh = document.getElementById("student-name").value.trim();
+  if (!tenHocSinh) { alert("Vui lòng nhập Họ và Tên trước khi làm bài!"); return; }
+  document.getElementById("screen-start").style.display = "none";
+  document.getElementById("screen-quiz").style.display = "block";
+  taiCauHoi();
+}
+
+function taiCauHoi() {
+  clearInterval(boDem);
+  giayConLai = THOI_GIAN_CHO;
+  tamDung = false;
+  document.getElementById("warning-box").style.display = "none";
+
+  const data = DANH_SACH_CAU_HOI[cauHienTai];
+  document.getElementById("progress").innerText = `Câu ${cauHienTai + 1} / ${DANH_SACH_CAU_HOI.length}`;
+  document.getElementById("q-text").innerText = data.cauHoi;
+
+  const box = document.getElementById("options-box");
+  box.innerHTML = "";
+  data.dapAn.forEach((text, index) => {
+    const btn = document.createElement("button");
+    btn.className = "opt-btn";
+    btn.innerText = text;
+    btn.disabled = true;
+    btn.onclick = () => chonDapAn(index);
+    box.appendChild(btn);
+  });
+
+  capNhatDongHo();
+  boDem = setInterval(() => {
+    if (!tamDung && giayConLai > 0) {
+      giayConLai--;
+      capNhatDongHo();
+      if (giayConLai === 0) {
+        clearInterval(boDem);
+        document.querySelectorAll(".opt-btn").forEach(b => b.disabled = false);
+      }
+    }
+  }, 1000);
+}
+
+function capNhatDongHo() {
+  const timerEl = document.getElementById("timer");
+  if (giayConLai > 0) {
+    timerEl.className = tamDung ? "timer paused" : "timer";
+    timerEl.innerText = tamDung ? `Tạm dừng: ${giayConLai}s` : `Đợi mở khóa: ${giayConLai}s`;
+  } else {
+    timerEl.className = "timer ready";
+    timerEl.innerText = "Đã mở khóa - Chọn đáp án!";
+  }
+}
+
+function chonDapAn(indexChon) {
+  const data = DANH_SACH_CAU_HOI[cauHienTai];
+  const dung = (indexChon === data.dapAnDung);
+  if (dung) diemSo++;
+
+  lichSuLamBai.push({
+    cauHoi: data.cauHoi,
+    daChon: data.dapAn[indexChon],
+    dapAnDung: data.dapAn[data.dapAnDung],
+    ketQua: dung ? "Đúng" : "Sai"
+  });
+
+  cauHienTai++;
+  if (cauHienTai < DANH_SACH_CAU_HOI.length) {
+    taiCauHoi();
+  } else {
+    hienKetQua();
+  }
+}
+
+function hienKetQua() {
+  clearInterval(boDem);
+  document.getElementById("screen-quiz").style.display = "none";
+  document.getElementById("screen-result").style.display = "block";
+  document.getElementById("result-summary").innerHTML = `Học sinh: <b>${tenHocSinh}</b><br>Điểm số: <b>${diemSo} / ${DANH_SACH_CAU_HOI.length}</b> câu đúng`;
+
+  const reviewBox = document.getElementById("review-list");
+  lichSuLamBai.forEach((item, i) => {
+    const div = document.createElement("div");
+    div.className = "review-item";
+    div.innerHTML = `
+      <div><b>${item.cauHoi}</b></div>
+      <div>Bạn chọn: <span class="${item.ketQua === 'Đúng' ? 'correct-ans' : 'wrong-ans'}">${item.daChon} (${item.ketQua})</span></div>
+      ${item.ketQua === 'Sai' ? `<div class="correct-ans">Đáp án đúng: ${item.dapAnDung}</div>` : ''}
+    `;
+    reviewBox.appendChild(div);
+  });
+}
+
+function taiFileDiem() {
+  let csv = "\uFEFFHọ và Tên,Số câu đúng,Tổng số câu,Điểm hệ 10\n";
+  let diemHe10 = ((diemSo / DANH_SACH_CAU_HOI.length) * 10).toFixed(2);
+  csv += `"${tenHocSinh}",${diemSo},${DANH_SACH_CAU_HOI.length},${diemHe10}\n`;
+
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = `KetQua_${tenHocSinh}.csv`;
+  link.click();
+}
+
+// Dừng đồng hồ khi chuyển tab hoặc ẩn màn hình
+document.addEventListener("visibilitychange", () => {
+  if (document.getElementById("screen-quiz").style.display === "block" && giayConLai > 0) {
+    tamDung = document.hidden;
+    document.getElementById("warning-box").style.display = tamDung ? "block" : "none";
+    capNhatDongHo();
+  }
+});
+</script>
+</body>
+</html>
